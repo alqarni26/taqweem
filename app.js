@@ -8,7 +8,7 @@
   function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 2800); }
   function status(msg, kind = '') { const el = $('loginStatus'); el.textContent = msg; el.className = 'admin-status ' + kind; }
   function typeLabel(t) { return t === 'answer' ? 'نموذج إجابة' : t === 'guide' ? 'ملخص / مورد' : 'اختبار'; }
-  function gradeLabel(g) { return g === 'other' || !g ? 'موارد أخرى' : 'الصف ' + ({ '7': 'السابع', '8': 'الثامن', '9': 'التاسع' }[String(g)] || g); }
+  function gradeLabel(g) { return g === 'other' || !g ? 'موارد أخرى' : 'الصف ' + ({ '5': 'الخامس', '6': 'السادس', '7': 'السابع', '8': 'الثامن', '9': 'التاسع', '10': 'العاشر' }[String(g)] || g); }
   function sizeLabel(n) { if (!n) return 'ملف'; if (n < 1024) return n + ' بايت'; if (n < 1048576) return (n / 1024).toFixed(0) + ' كيلوبايت'; return (n / 1048576).toFixed(1) + ' ميجابايت'; }
   function safe(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 
@@ -87,7 +87,7 @@
     items.forEach(x => {
       const card = document.createElement('article');
       card.className = 'resource-card';
-      card.dataset.grade = ['7', '8', '9'].includes(String(x.grade)) ? String(x.grade) : 'other';
+      card.dataset.grade = ['5', '6', '7', '8', '9', '10'].includes(String(x.grade)) ? String(x.grade) : 'other';
       const isNew = Date.now() - (Date.parse(x.created_at) || 0) < 7 * 864e5;
       const symbol = x.type === 'answer' ? '✓' : x.type === 'guide' ? '▤' : '▧';
       card.innerHTML = `<div class="resource-top"><span class="file-symbol ${safe(x.type)}">${symbol}</span>${isNew ? '<span class="new-badge">جديد</span>' : ''}<span class="file-tag">${safe(typeLabel(x.type))}</span></div><h3>${safe(x.title)}</h3><p class="resource-desc">${safe(x.description || 'مورد تعليمي متاح للتنزيل.')}</p><div class="resource-meta"><span class="grade-chip">${safe(gradeLabel(x.grade))}</span><span>${safe(x.term || '')}</span><span>${safe(x.year || '')}</span></div><div class="resource-bottom"><span class="file-size">${safe((x.file_name || 'ملف').split('.').pop().toUpperCase())} · ${sizeLabel(x.file_size)}</span><a class="download-btn" href="#" data-download="${safe(x.id)}">تنزيل الملف <span>↓</span></a></div>`;
@@ -98,7 +98,10 @@
     $('resourceGrid').innerHTML = '<div class="loading-state"><span class="spinner"></span><p>جارٍ تجهيز المكتبة…</p></div>';
     const { data, error } = await state.sb.from('resources').select('*').eq('published', true).order('created_at', { ascending: false });
     if (error) { $('libraryStatus').textContent = 'تعذّر تحميل المكتبة. حاول مرة أخرى.'; state.items = []; }
-    else { state.items = data || []; $('libraryStatus').textContent = state.items.length ? 'المكتبة جاهزة للبحث' : 'لا توجد موارد منشورة بعد'; }
+    else {
+      const gOrder = g => ({ '5': 5, '6': 6, '7': 7, '8': 8, '9': 9, '10': 10 }[String(g)] || 99), tOrder = { exam: 0, answer: 1, guide: 2 };
+      state.items = (data || []).sort((a, b) => gOrder(a.grade) - gOrder(b.grade) || (tOrder[a.type] ?? 9) - (tOrder[b.type] ?? 9) || String(a.title).localeCompare(String(b.title), 'ar'));
+      $('libraryStatus').textContent = state.items.length ? 'المكتبة جاهزة للبحث' : 'لا توجد موارد منشورة بعد'; }
     render();
   }
   async function download(id, btn) {
