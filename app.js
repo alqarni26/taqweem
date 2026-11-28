@@ -74,15 +74,23 @@
     const items = visibleItems();
     $('totalCount').textContent = state.items.length;
     $('gradeCount').textContent = new Set(state.items.filter(x => x.grade !== 'other').map(x => String(x.grade))).size;
-    $('answerCount').textContent = state.items.filter(x => x.type === 'answer').length;
+    const answers = state.items.filter(x => x.type === 'answer').length;
+    if (answers) { $('answerCount').textContent = answers; $('answerLabel').textContent = 'نموذج إجابة'; }
+    else {
+      const last = state.items.reduce((m, x) => Math.max(m, Date.parse(x.created_at) || 0), 0);
+      $('answerCount').textContent = last ? new Date(last).toLocaleDateString('ar-OM', { day: 'numeric', month: 'short' }) : '—';
+      $('answerLabel').textContent = 'آخر تحديث';
+    }
     $('shownCount').textContent = items.length;
     $('resourceGrid').innerHTML = '';
     $('emptyState').classList.toggle('hidden', items.length !== 0);
     items.forEach(x => {
       const card = document.createElement('article');
       card.className = 'resource-card';
+      card.dataset.grade = ['7', '8', '9'].includes(String(x.grade)) ? String(x.grade) : 'other';
+      const isNew = Date.now() - (Date.parse(x.created_at) || 0) < 7 * 864e5;
       const symbol = x.type === 'answer' ? '✓' : x.type === 'guide' ? '▤' : '▧';
-      card.innerHTML = `<div class="resource-top"><span class="file-symbol ${safe(x.type)}">${symbol}</span><span class="file-tag">${safe(typeLabel(x.type))}</span></div><h3>${safe(x.title)}</h3><p class="resource-desc">${safe(x.description || 'مورد تعليمي متاح للتنزيل.')}</p><div class="resource-meta"><span>${safe(gradeLabel(x.grade))}</span><span>${safe(x.term || '')}</span><span>${safe(x.year || '')}</span></div><div class="resource-bottom"><span class="file-size">${safe((x.file_name || 'ملف').split('.').pop().toUpperCase())} · ${sizeLabel(x.file_size)}</span><a class="download-btn" href="#" data-download="${safe(x.id)}">تنزيل الملف <span>↓</span></a></div>`;
+      card.innerHTML = `<div class="resource-top"><span class="file-symbol ${safe(x.type)}">${symbol}</span>${isNew ? '<span class="new-badge">جديد</span>' : ''}<span class="file-tag">${safe(typeLabel(x.type))}</span></div><h3>${safe(x.title)}</h3><p class="resource-desc">${safe(x.description || 'مورد تعليمي متاح للتنزيل.')}</p><div class="resource-meta"><span class="grade-chip">${safe(gradeLabel(x.grade))}</span><span>${safe(x.term || '')}</span><span>${safe(x.year || '')}</span></div><div class="resource-bottom"><span class="file-size">${safe((x.file_name || 'ملف').split('.').pop().toUpperCase())} · ${sizeLabel(x.file_size)}</span><a class="download-btn" href="#" data-download="${safe(x.id)}">تنزيل الملف <span>↓</span></a></div>`;
       $('resourceGrid').appendChild(card);
     });
   }
@@ -93,16 +101,20 @@
     else { state.items = data || []; $('libraryStatus').textContent = state.items.length ? 'المكتبة جاهزة للبحث' : 'لا توجد موارد منشورة بعد'; }
     render();
   }
-  async function download(id) {
+  async function download(id, btn) {
     const x = state.items.find(i => String(i.id) === String(id));
     if (!x || !x.storage_path) { toast('هذا المورد غير متاح للتنزيل.'); return; }
+    const label = btn.innerHTML;
+    btn.classList.add('busy'); btn.innerHTML = 'جارٍ التنزيل… <span class="spinner" style="width:13px;height:13px;border-width:2px"></span>';
+    const done = () => { btn.classList.remove('busy'); btn.innerHTML = label; };
     // رابط مؤقت مع اسم الملف الأصلي، ويُفتح في نفس الصفحة ليعمل على الجوال
     const { data, error } = await state.sb.storage.from('resources').createSignedUrl(x.storage_path, 60, { download: x.file_name || true });
-    if (error) { toast('تعذّر تنزيل الملف. تأكد أن حسابك مفعّل.'); return; }
+    if (error) { done(); toast('تعذّر تنزيل الملف. تأكد أن حسابك مفعّل.'); return; }
     window.location.assign(data.signedUrl);
+    setTimeout(() => { done(); toast('بدأ تنزيل الملف.'); }, 2500);
   }
 
-  $('resourceGrid').addEventListener('click', e => { const a = e.target.closest('[data-download]'); if (a) { e.preventDefault(); download(a.dataset.download); } });
+  $('resourceGrid').addEventListener('click', e => { const a = e.target.closest('[data-download]'); if (a) { e.preventDefault(); download(a.dataset.download, a); } });
   ['searchInput', 'gradeFilter', 'typeFilter'].forEach(id => $(id).addEventListener(id === 'searchInput' ? 'input' : 'change', render));
   function reset() { $('searchInput').value = ''; $('gradeFilter').value = 'all'; $('typeFilter').value = 'all'; render(); }
   $('resetFilters').addEventListener('click', reset);
